@@ -1,5 +1,240 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>準備中</title></head>
-<body style="font-family:system-ui,sans-serif;background:#F4F5F7;color:#0E1116;padding:24px">
-<p>このページは準備中です。</p></body></html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="live-stage-gas" content="https://script.google.com/macros/s/AKfycbxx00VhVaRFi0gzC1WWGhEY2bGd9a3N7NJQjOU_Q8C7oUt5ucwCPVUHx1qLWx8cmTph/exec">
+<meta name="live-stage-room" content="rehearsal">
+<title>参加する</title>
+<style>
+  :root {
+    --ink: #0E1116;
+    --paper: #F4F5F7;
+    --pulse: #FF4500;
+    --blue: #1A6DFF;
+    --line: #D5D8DE;
+    --muted: #5B6270;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 16px/1.6 "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+    padding: 20px 16px calc(32px + env(safe-area-inset-bottom));
+  }
+  main { max-width: 480px; margin: 0 auto; display: grid; gap: 20px; }
+  h1 { font-size: 20px; margin: 0; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  label { display: block; font-weight: 600; margin-bottom: 8px; }
+  input[type=text] {
+    width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff;
+  }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 12px 16px; cursor: pointer;
+    background: var(--ink); color: #fff; touch-action: manipulation;
+  }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  .row input { flex: 1; }
+  .options { display: grid; gap: 8px; margin: 12px 0; }
+  .option {
+    display: flex; gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 8px;
+  }
+  .option:has(input:checked) { border-color: var(--pulse); box-shadow: inset 4px 0 0 var(--pulse); }
+  .option input { accent-color: var(--pulse); width: 20px; height: 20px; }
+  .status { min-height: 1.6em; margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+  .status[data-kind=ok] { color: #127a3a; }
+  .status[data-kind=error] { color: #b42318; }
+  .notice { font-size: 13px; color: var(--muted); margin: 0; }
+  .waiting { color: var(--muted); margin: 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">参加する</h1>
+    <p class="notice">名前とコメントは会場のスクリーンに表示され、主催者が記録します。</p>
+  </header>
+
+  <section aria-labelledby="name-label">
+    <label id="name-label" for="name">お名前（20字まで）</label>
+    <div class="row">
+      <input id="name" type="text" maxlength="20" autocomplete="nickname" enterkeyhint="done">
+      <button id="save-name" type="button">決める</button>
+    </div>
+    <p id="name-status" class="status" role="status"></p>
+  </section>
+
+  <section aria-labelledby="poll-question">
+    <p id="poll-waiting" class="waiting">いまは投票がありません。</p>
+    <form id="poll" hidden>
+      <label id="poll-question"></label>
+      <div id="poll-options" class="options" role="radiogroup" aria-labelledby="poll-question"></div>
+      <button id="vote" type="submit">投票する</button>
+      <p id="vote-status" class="status" role="status"></p>
+    </form>
+  </section>
+
+  <p id="conn" class="notice" role="status"></p>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const GAS_URL = document.querySelector('meta[name=live-stage-gas]').content;
+  const ROOM = document.querySelector('meta[name=live-stage-room]').content;
+  const STORE = 'live-stage:';
+  const STATE_MIN_MS = 5000;
+  const STATE_MAX_MS = 15000;
+  const RETRIES = 4;
+  const $ = (id) => document.getElementById(id);
+
+  const store = {
+    get(k) { try { return localStorage.getItem(STORE + k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(STORE + k, v); } catch { /* 保存できない端末でも動かす */ } },
+  };
+  const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
+  const clientId = store.get('clientId') || newId();
+  store.set('clientId', clientId);
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const jitter = (ms) => ms * (0.5 + Math.random() / 2);
+  const setStatus = (el, text, kind = '') => { el.textContent = text; el.dataset.kind = kind; };
+
+  // GAS を呼ぶ。text/plain で送り、cookie は送らない。HTML のエラー（上限超過）や回線の失敗は間隔を揺らして再送する
+  async function call(body) {
+    let last = 'network';
+    for (let attempt = 0; attempt <= RETRIES; attempt += 1) {
+      if (attempt) await sleep(jitter(Math.min(5000, 500 * 2 ** attempt)));
+      try {
+        const res = await fetch(GAS_URL, {
+          method: 'POST', body: JSON.stringify(body), credentials: 'omit', redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        });
+        const j = await res.json();
+        if (j && j.ok) return j;
+        last = (j && j.error) || 'unknown';
+        if (last !== 'internal' && last !== 'busy') break; // 再送しても通らない
+      } catch {
+        last = 'network';
+      }
+    }
+    throw new Error(last);
+  }
+
+  // 送るイベントは id を先に決めておき、再送しても1件に数えられるようにする
+  async function send(event) {
+    const r = await call({ op: 'send', room: ROOM, clientId, events: [{ id: newId(), ...event }] });
+    if (r.state) render(r.state);
+    if (r.rejected && r.rejected.length) throw new Error(r.rejected[0].reason);
+    return r;
+  }
+
+  const REASONS = {
+    closed: '受付は終わっています。', rate_limited: '少し待ってからもう一度どうぞ。', poll_closed: 'この投票は締め切られました。',
+    too_long: '長すぎます。', bad_name: 'お名前を入れてください。', network: 'つながりません。モバイル回線で試してください。',
+  };
+  const reasonText = (code) => REASONS[code] || 'うまく送れませんでした。';
+
+  // ---- 名前 ----
+  const nameInput = $('name');
+  nameInput.value = store.get('name') || '';
+  $('save-name').addEventListener('click', async () => {
+    const name = nameInput.value.trim();
+    if (!name) { setStatus($('name-status'), reasonText('bad_name'), 'error'); return; }
+    store.set('name', name);
+    $('save-name').disabled = true;
+    try {
+      await send({ type: 'hello', name });
+      setStatus($('name-status'), 'ありがとうございます。', 'ok');
+    } catch (err) {
+      setStatus($('name-status'), reasonText(err.message), 'error');
+    } finally {
+      $('save-name').disabled = false;
+    }
+  });
+
+  // ---- 投票（最小版: 開いている最初の1問） ----
+  let shownPoll = '';
+  function render(state) {
+    $('title').textContent = state.title || '参加する';
+    const poll = state.open && Array.isArray(state.polls) ? state.polls.find((p) => p.status === 'open') : null;
+    $('poll').hidden = !poll;
+    $('poll-waiting').hidden = Boolean(poll);
+    $('poll-waiting').textContent = state.open ? 'いまは投票がありません。' : 'まだ始まっていません。';
+    const key = poll ? JSON.stringify([poll.id, poll.question, poll.options, poll.type]) : '';
+    if (key === shownPoll) return;
+    shownPoll = key;
+    if (!poll) return;
+    $('poll-question').textContent = poll.question;
+    const box = $('poll-options');
+    box.replaceChildren(...poll.options.map((text, i) => {
+      const label = document.createElement('label');
+      label.className = 'option';
+      const input = document.createElement('input');
+      input.type = poll.type === 'multi' ? 'checkbox' : 'radio';
+      input.name = 'choice';
+      input.value = String(i);
+      const span = document.createElement('span');
+      span.textContent = text;
+      label.append(input, span);
+      return label;
+    }));
+    $('poll').dataset.poll = poll.id;
+    $('poll').dataset.type = poll.type;
+    setStatus($('vote-status'), store.get(`voted:${poll.id}`) ? '投票済みです。選び直して送り直せます。' : '');
+  }
+
+  $('poll').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = $('poll');
+    const picked = [...form.querySelectorAll('input[name=choice]:checked')].map((x) => Number(x.value));
+    if (!picked.length) { setStatus($('vote-status'), '選んでから送ってください。', 'error'); return; }
+    $('vote').disabled = true;
+    setStatus($('vote-status'), '送っています…');
+    try {
+      const choice = form.dataset.type === 'multi' ? picked : picked[0];
+      await send({ type: 'vote', poll: form.dataset.poll, choice });
+      store.set(`voted:${form.dataset.poll}`, '1');
+      setStatus($('vote-status'), '送りました。', 'ok');
+    } catch (err) {
+      setStatus($('vote-status'), reasonText(err.message), 'error');
+    } finally {
+      $('vote').disabled = false;
+    }
+  });
+
+  // ---- 公開状態を読む。変化がなければ間隔を伸ばし、画面が隠れている間は止める ----
+  let delay = STATE_MIN_MS;
+  let timer = null;
+  let lastRaw = '';
+  async function poll() {
+    timer = null;
+    if (document.hidden) return;
+    try {
+      const r = await call({ op: 'state', room: ROOM });
+      const raw = JSON.stringify(r.state);
+      delay = raw === lastRaw ? Math.min(STATE_MAX_MS, delay * 1.5) : STATE_MIN_MS;
+      lastRaw = raw;
+      render(r.state);
+      setStatus($('conn'), '');
+    } catch {
+      delay = STATE_MAX_MS;
+      setStatus($('conn'), reasonText('network'), 'error');
+    }
+    schedule();
+  }
+  function schedule() {
+    if (!timer && !document.hidden) timer = setTimeout(poll, jitter(delay));
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !timer) { delay = STATE_MIN_MS; poll(); }
+  });
+  poll();
+})();
+</script>
+</body>
+</html>
