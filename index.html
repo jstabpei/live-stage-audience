@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <meta name="live-stage-gas" content="https://script.google.com/macros/s/AKfycbxx00VhVaRFi0gzC1WWGhEY2bGd9a3N7NJQjOU_Q8C7oUt5ucwCPVUHx1qLWx8cmTph/exec">
 <meta name="live-stage-room" content="sample">
+<meta name="live-stage-build" content="mxddraz9">
 <title>参加する</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -174,6 +175,7 @@
   'use strict';
   const GAS_URL = document.querySelector('meta[name=live-stage-gas]').content;
   const ROOM = document.querySelector('meta[name=live-stage-room]').content;
+  const BUILD = document.querySelector('meta[name=live-stage-build]').content;
   const STORE = 'live-stage:';
   const POLL_MS = 4000;
   const ERROR_MS = 12000;
@@ -242,6 +244,7 @@
     wantSlide = slide;
     if (!deck.getAttribute('src')) {
       const src = new URL(`decks/${ROOM}/deck.html`, location.href);
+      src.searchParams.set('v', BUILD); // 公開し直したら新しいデッキを読む
       src.searchParams.set('embed', 'audience');
       src.searchParams.set('parent', location.origin);
       deck.src = src.toString();
@@ -343,6 +346,7 @@
       input.type = poll.type === 'multi' ? 'checkbox' : 'radio';
       input.name = 'choice';
       input.value = String(i);
+      input.setAttribute('aria-label', text);
       const span = document.createElement('span');
       span.textContent = text;
       label.append(input, span);
