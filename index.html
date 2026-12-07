@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <meta name="live-stage-gas" content="https://script.google.com/macros/s/AKfycbxx00VhVaRFi0gzC1WWGhEY2bGd9a3N7NJQjOU_Q8C7oUt5ucwCPVUHx1qLWx8cmTph/exec">
 <meta name="live-stage-room" content="sample">
-<meta name="live-stage-build" content="mxdeh2no">
+<meta name="live-stage-build" content="mxdfbc63">
 <title>参加する</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -146,6 +146,10 @@
   .feed-flag { margin-left: auto; color: var(--navy); }
   .feed p { margin: 4px 0 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
   .feed-empty { margin: 0; color: var(--muted); font-size: 14px; }
+  .feed-answer { margin-top: 8px; padding: 8px 10px; background: var(--bg); border-left: 3px solid var(--navy); }
+  .feed-answer span { display: inline-block; font-size: 10px; font-weight: 800; padding: 2px 6px; background: var(--navy); color: #fff; }
+  .feed-answer span[data-source="presenter"] { background: var(--yellow); color: var(--navy); }
+  .feed-answer p { margin: 4px 0 0; font-size: 14px; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -363,6 +367,17 @@
       const p = document.createElement('p');
       p.textContent = x.text;
       li.append(meta, p);
+      if (x.answer && x.answer.text) {
+        const box = document.createElement('div');
+        box.className = 'feed-answer';
+        const by = document.createElement('span');
+        by.dataset.source = x.answer.source;
+        by.textContent = x.answer.source === 'presenter' ? '登壇者の回答' : 'AI回答';
+        const at = document.createElement('p');
+        at.textContent = x.answer.text;
+        box.append(by, at);
+        li.append(box);
+      }
       return li;
     }));
   }
