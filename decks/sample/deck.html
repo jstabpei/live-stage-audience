@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>live-stage サンプル</title>
+<style>
+  :root {
+    --navy: #1A3039;
+    --yellow: #FBD31C;
+    --mint: #E3FFF3;
+    --text-dim: #4F636B;
+    --line: #DCE3E6;
+    --deck-bg: #FFFFFF;
+    --jp: "Noto Sans JP", "Hiragino Sans", sans-serif;
+  }
+  section.slide { background: #FFFFFF; color: var(--navy); font-family: var(--jp); padding: 72px 88px; }
+  section.slide.cover { background: var(--mint); }
+  .kicker { display: inline-block; font: 800 16px/1 var(--jp); letter-spacing: .24em; text-transform: uppercase;
+    color: var(--navy); background: var(--yellow); padding: 8px 12px 7px; }
+  h1 { font: 900 92px/1.12 var(--jp); letter-spacing: -.01em; margin: 30px 0 0; }
+  h2 { font: 800 56px/1.25 var(--jp); margin: 24px 0 36px; }
+  p.lead { font: 400 28px/1.7 var(--jp); color: var(--text-dim); max-width: 680px; }
+  .rule { position: absolute; left: 88px; right: 88px; bottom: 60px; display: flex; justify-content: space-between;
+    font: 700 16px/1 var(--jp); letter-spacing: .16em; color: var(--text-dim); border-top: 3px solid var(--navy); padding-top: 14px; }
+  .big-num { position: absolute; right: 72px; bottom: 40px; font: 900 300px/0.8 var(--jp); color: var(--navy); letter-spacing: -.04em; isolation: isolate; }
+  .big-num::after { content: ""; position: absolute; left: 8px; right: 0; bottom: 18px; height: 40px; background: var(--yellow); z-index: -1; }
+  ol.points { list-style: none; padding: 0; margin: 0; display: grid; gap: 22px; counter-reset: p; }
+  ol.points li { counter-increment: p; display: grid; grid-template-columns: 84px 1fr; align-items: baseline;
+    font: 700 34px/1.45 var(--jp); border-bottom: 2px solid var(--line); padding-bottom: 18px; }
+  ol.points li::before { content: counter(p, decimal-leading-zero); font: 900 40px/1 var(--jp); color: var(--navy);
+    background: linear-gradient(transparent 55%, var(--yellow) 55%); justify-self: start; }
+  .poll-frame { margin-top: 8px; height: 420px; border: 3px dashed var(--line); background: #F5F8F9; display: flex; align-items: center;
+    justify-content: center; font: 600 26px/1.5 var(--jp); color: var(--text-dim); }
+  .embed-wrap { height: 470px; border: 3px solid var(--navy); }
+  .embed-wrap iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: end; height: 100%; }
+  .tag { display: inline-block; font: 800 22px/1 var(--jp); letter-spacing: .12em; padding: 14px 18px; background: var(--navy); color: var(--yellow); }
+</style>
+</head>
+<body>
+
+<section class="slide cover" data-title="表紙">
+  <div class="kicker">live-stage / sample deck</div>
+  <h1>会場と<br>いっしょに<br>進める発表</h1>
+  <p class="lead">スマホで参加・投票・質問。スクリーンにはその場の反応が出ます。</p>
+  <div class="big-num">01</div>
+  
+</section>
+
+<section class="slide" data-title="段階表示">
+  <div class="kicker">steps</div>
+  <h2>送るたびに、1つずつ出る</h2>
+  <ol class="points">
+    <li data-step="1">data-step を付けた要素が順に出る</li>
+    <li data-step="2">戻すと1つずつ消える</li>
+    <li data-step="3">どの画面でキーを押しても同じように動く</li>
+  </ol>
+  <div class="rule"><span>LIVE-STAGE</span><span>02</span></div>
+  
+</section>
+
+<section class="slide" data-title="投票">
+  <div class="kicker">poll</div>
+  <h2>ふだん使っているAIは？</h2>
+  <div class="poll-frame" data-poll="ai-tools" data-view="bars">投票の結果はここに出ます（段階4）</div>
+  <div class="rule"><span>LIVE-STAGE</span><span>03</span></div>
+  
+</section>
+
+<section class="slide" data-title="埋め込み">
+  <div class="kicker">embed</div>
+  <h2>外のページもそのまま映す</h2>
+  <div class="embed-wrap">
+    <iframe data-src="https://www.openstreetmap.org/export/embed.html?bbox=139.755%2C35.705%2C139.770%2C35.716&amp;layer=mapnik" title="地図の埋め込み" loading="lazy"></iframe>
+  </div>
+  
+</section>
+
+<section class="slide cover" data-title="まとめ">
+  <div class="split">
+    <div>
+      <div class="kicker">wrap-up</div>
+      <h1 style="font-size:76px">質問は<br>いつでも<br>どうぞ</h1>
+    </div>
+    <div>
+      <p class="lead" data-step="1">いただいた質問には、スクリーンでお答えします。</p>
+      <span class="tag" data-step="2">THANK YOU</span>
+    </div>
+  </div>
+  
+</section>
+
+<script src="../deck-runtime.js"></script>
+</body>
+</html>
