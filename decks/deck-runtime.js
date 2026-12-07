@@ -4,6 +4,7 @@
  * デッキの書き方:
  *   <section class="slide" data-title="課題">…</section>   1280×720 のキャンバスに1枚ずつ
  *   data-step="1"            送るごとに1つずつ出る要素（数字の順。無ければ書いた順）
+ *   <div data-poll="ai-tools" data-view="bars">  投票の結果。deck.json の設問の id。ランタイムが棒グラフを描く
  *   <iframe data-src="…">    埋め込み。表示の前後1枚だけ読み込み、2枚離れたら外す。参加者のスマホでは読み込まない
  *   <aside class="notes">    発表者メモ（操作画面にだけ出る。公開するときは消す）
  *
@@ -13,6 +14,8 @@
  *   thumb     操作画面の小窓。親からの goto で動くだけ
  *   audience  参加者のスマホ。親からの goto で動き、埋め込みは読み込まない
  * 親とのやりとりは postMessage だけ。受けるのは ?parent= のオリジンの、親のウィンドウからのものだけ。
+ *   親→デッキ: live-stage:goto {index, step}、live-stage:polls {polls: [{id, question, options, status, counts, total}]}
+ *   デッキ→親: live-stage:ready {slides}、live-stage:key {key}
  */
 (() => {
   'use strict';
@@ -37,8 +40,25 @@
     .ls-embed-placeholder { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
       background: repeating-linear-gradient(135deg, #F5F8F9 0 12px, #EDF2F4 12px 24px); color: #1A3039;
       font: 600 28px/1.4 "Noto Sans JP", "Hiragino Sans", sans-serif; letter-spacing: .04em; }
+    .ls-poll { --ls-fill: #1A3039; --ls-lead: #FBD31C; --ls-track: #EDF2F4; --ls-text: #1A3039; --ls-dim: #4F636B;
+      display: flex; flex-direction: column; justify-content: center; gap: 18px; height: 100%; padding: 28px 36px; box-sizing: border-box;
+      color: var(--ls-text); font-family: inherit; }
+    .ls-poll-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; font-size: 22px; color: var(--ls-dim); }
+    .ls-poll-status { font-size: 16px; letter-spacing: .14em; font-weight: 800; padding: 6px 10px 5px; border: 2px solid currentColor; }
+    .ls-poll[data-status="open"] .ls-poll-status { background: var(--ls-lead); border-color: var(--ls-lead); color: var(--ls-text); }
+    .ls-poll-total b { font-size: 40px; color: var(--ls-text); font-variant-numeric: tabular-nums; margin-right: 4px; }
+    .ls-poll-row { display: grid; grid-template-columns: minmax(120px, 28%) 1fr 116px; gap: 18px; align-items: center; }
+    .ls-poll-label { font-weight: 700; font-size: 26px; line-height: 1.3; }
+    .ls-poll-track { position: relative; height: 44px; background: var(--ls-track); overflow: hidden; }
+    .ls-poll-fill { position: absolute; inset: 0; background: var(--ls-fill); transform-origin: left; transform: scaleX(0);
+      transition: transform 700ms cubic-bezier(.16,1,.3,1), background 300ms; }
+    .ls-poll-row.is-lead .ls-poll-fill { background: var(--ls-lead); }
+    .ls-poll-count { text-align: right; font-weight: 800; font-size: 34px; font-variant-numeric: tabular-nums; line-height: 1; }
+    .ls-poll-count small { display: block; margin-top: 4px; font-size: 16px; font-weight: 600; color: var(--ls-dim); }
+    .ls-poll-idle { display: flex; align-items: center; justify-content: center; height: 100%; font-size: 26px; font-weight: 600; color: var(--ls-dim); }
     @media (prefers-reduced-motion: reduce) {
-      .ls-canvas > section.slide, [data-step] { transition: none !important; transform: none !important; }
+      .ls-canvas > section.slide, [data-step], .ls-poll-fill { transition: none !important; }
+      [data-step] { transform: none !important; }
     }
     @media print {
       @page { size: ${W}px ${H}px; margin: 0; }
@@ -137,6 +157,72 @@
     else if (index > 0) goto(index - 1, stepsOf(index - 1));
   }
 
+  // ---- 投票の結果（data-poll）を棒グラフで描く ----
+  const pollEls = Array.from(document.querySelectorAll('[data-poll]'));
+  const pollBuilt = new Map(); // id -> { root, rows, key }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function buildPoll(host, poll) {
+    const root = el('div', 'ls-poll');
+    const head = el('div', 'ls-poll-head');
+    const status = el('span', 'ls-poll-status');
+    const total = el('span', 'ls-poll-total');
+    head.append(status, total);
+    root.append(head);
+    const rows = poll.options.map((text) => {
+      const row = el('div', 'ls-poll-row');
+      const track = el('span', 'ls-poll-track');
+      const fill = el('span', 'ls-poll-fill');
+      track.append(fill);
+      const count = el('span', 'ls-poll-count');
+      row.append(el('span', 'ls-poll-label', text), track, count);
+      root.append(row);
+      return { row, fill, count };
+    });
+    host.replaceChildren(root);
+    return { root, rows, status, total, key: JSON.stringify(poll.options) };
+  }
+
+  function renderPolls(polls) {
+    const byId = new Map((Array.isArray(polls) ? polls : []).map((p) => [p.id, p]));
+    for (const host of pollEls) {
+      const id = host.getAttribute('data-poll');
+      const poll = byId.get(id);
+      if (!poll || poll.status === 'idle' || !Array.isArray(poll.options)) {
+        if (pollBuilt.has(id) || !host.dataset.lsIdle) {
+          host.replaceChildren(el('div', 'ls-poll-idle', '投票はまだ始まっていません'));
+          host.dataset.lsIdle = '1';
+          pollBuilt.delete(id);
+        }
+        continue;
+      }
+      let b = pollBuilt.get(id);
+      if (!b || b.key !== JSON.stringify(poll.options)) {
+        b = buildPoll(host, poll);
+        pollBuilt.set(id, b);
+        delete host.dataset.lsIdle;
+      }
+      const counts = poll.options.map((_, i) => Number(poll.counts && poll.counts[i]) || 0);
+      const max = Math.max(0, ...counts);
+      const sum = counts.reduce((a, c) => a + c, 0);
+      b.root.dataset.status = poll.status;
+      b.status.textContent = poll.status === 'open' ? '受付中' : '締め切り';
+      b.total.replaceChildren(el('b', '', String(Number(poll.total) || 0)), document.createTextNode('人が回答'));
+      b.rows.forEach((r, i) => {
+        r.fill.style.transform = `scaleX(${max ? counts[i] / max : 0})`;
+        r.row.classList.toggle('is-lead', poll.status !== 'open' && max > 0 && counts[i] === max);
+        r.count.replaceChildren(document.createTextNode(String(counts[i])), el('small', '', sum ? `${Math.round((counts[i] / sum) * 100)}%` : '0%'));
+      });
+    }
+  }
+  if (pollEls.length) renderPolls([]);
+
   function fit() {
     const scale = Math.min(window.innerWidth / W, window.innerHeight / H) || 1;
     canvas.style.transform = `scale(${scale}) translate(-50%, -50%)`;
@@ -151,6 +237,7 @@
     const d = e.data;
     if (!d || typeof d !== 'object') return;
     if (d.type === 'live-stage:goto') goto(d.index, d.step);
+    else if (d.type === 'live-stage:polls') renderPolls(d.polls);
   });
 
   const KEYS = {

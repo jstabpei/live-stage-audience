@@ -30,8 +30,7 @@
     font: 700 34px/1.45 var(--jp); border-bottom: 2px solid var(--line); padding-bottom: 18px; }
   ol.points li::before { content: counter(p, decimal-leading-zero); font: 900 40px/1 var(--jp); color: var(--navy);
     background: linear-gradient(transparent 55%, var(--yellow) 55%); justify-self: start; }
-  .poll-frame { margin-top: 8px; height: 420px; border: 3px dashed var(--line); background: #F5F8F9; display: flex; align-items: center;
-    justify-content: center; font: 600 26px/1.5 var(--jp); color: var(--text-dim); }
+  .poll-frame { margin-top: 4px; height: 430px; border: 2px solid var(--line); background: #FFFFFF; }
   .embed-wrap { height: 470px; border: 3px solid var(--navy); }
   .embed-wrap iframe { width: 100%; height: 100%; border: 0; display: block; }
   .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: end; height: 100%; }
@@ -63,7 +62,7 @@
 <section class="slide" data-title="投票">
   <div class="kicker">poll</div>
   <h2>ふだん使っているAIは？</h2>
-  <div class="poll-frame" data-poll="ai-tools" data-view="bars">投票の結果はここに出ます（段階4）</div>
+  <div class="poll-frame" data-poll="ai-tools" data-view="bars"></div>
   <div class="rule"><span>LIVE-STAGE</span><span>03</span></div>
   
 </section>

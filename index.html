@@ -90,9 +90,20 @@
   .slide-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
   .slide-meta { display: flex; gap: 10px; align-items: baseline; margin-top: 8px; font-size: 13px; color: var(--text-dim); }
   .slide-meta b { font-weight: 800; color: var(--navy); font-variant-numeric: tabular-nums; }
-  .answered { display: flex; align-items: center; gap: 12px; background: var(--mint); border-color: #9FE3C6; }
-  .answered p { margin: 0; flex: 1; font-size: 14px; font-weight: 700; }
-  .answered button { flex: none; background: var(--bg); border: 1.5px solid var(--navy); padding: 8px 12px; font-size: 13px; font-weight: 800; cursor: pointer; }
+  .results-head { display: flex; align-items: center; gap: 10px; }
+  .results-state { flex: none; font-size: 11px; font-weight: 800; letter-spacing: .12em; padding: 5px 8px 4px; border: 1.5px solid var(--navy); color: var(--navy); }
+  .results[data-status="open"] .results-state { background: var(--yellow); border-color: var(--yellow); }
+  .results-total { margin-left: auto; font-size: 13px; color: var(--text-dim); }
+  .results-total b { font-size: 20px; color: var(--navy); font-variant-numeric: tabular-nums; margin-right: 2px; }
+  .results-q { margin: 10px 0 12px; font-size: 17px; font-weight: 800; line-height: 1.45; }
+  .bars { display: grid; gap: 10px; }
+  .bar-label { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 700; }
+  .bar-label span:last-child { font-variant-numeric: tabular-nums; color: var(--navy); }
+  .bar-label.mine span:first-child::after { content: "あなた"; margin-left: 6px; font-size: 10px; font-weight: 800; padding: 2px 5px; background: var(--mint); border: 1px solid #9FE3C6; vertical-align: 2px; }
+  .bar-track { height: 12px; margin-top: 4px; background: var(--surface); overflow: hidden; }
+  .bar-fill { display: block; height: 100%; background: var(--navy); transform-origin: left; transform: scaleX(0); transition: transform 600ms var(--ease-out); }
+  .results[data-status="closed"] .bar-fill.lead { background: var(--yellow); }
+  .results-action { display: block; width: 100%; margin-top: 14px; padding: 12px; background: var(--bg); border: 1.5px solid var(--navy); font-weight: 800; cursor: pointer; }
 
   .name-label { display: block; font-weight: 800; margin-bottom: 8px; }
   .row { display: flex; gap: 8px; }
@@ -135,9 +146,14 @@
     </section>
   </div>
 
-  <section class="answered card" id="answered" hidden>
-    <p id="answered-text">投票しました</p>
-    <button type="button" id="reanswer">選び直す</button>
+  <section class="results card" id="results" hidden aria-labelledby="results-q">
+    <div class="results-head">
+      <span class="results-state" id="results-state"></span>
+      <span class="results-total"><b id="results-total">0</b>人が回答</span>
+    </div>
+    <p class="results-q" id="results-q"></p>
+    <div class="bars" id="results-bars"></div>
+    <button class="results-action" type="button" id="reanswer" hidden>選び直す</button>
   </section>
 
   <section class="card" aria-labelledby="name-label">
@@ -215,6 +231,13 @@
   const deck = $('deck');
   let deckReady = false;
   let wantSlide = null;
+  let wantPolls = [];
+  // 公開状態の投票の id は回ごとに変わる（ai-r1 など）。デッキの data-poll は元の id（key）で探す
+  const deckPolls = (polls) => (Array.isArray(polls) ? polls : []).map((p) => ({ ...p, id: p.key || p.id }));
+  function sendPolls(polls) {
+    wantPolls = polls;
+    if (deckReady) deck.contentWindow.postMessage({ type: 'live-stage:polls', polls: deckPolls(polls) }, location.origin);
+  }
   function showSlide(slide) {
     wantSlide = slide;
     if (!deck.getAttribute('src')) {
@@ -232,6 +255,7 @@
     if (e.data && e.data.type === 'live-stage:ready') {
       deckReady = true;
       showSlide(wantSlide);
+      sendPolls(wantPolls);
     }
   });
 
@@ -252,11 +276,59 @@
     $('waiting').hidden = Boolean(s.open);
     $('poll-view').hidden = !askPoll;
     $('main-view').hidden = !s.open || askPoll;
-    $('answered').hidden = !(s.open && !askPoll && poll);
-    $('answered-text').textContent = voted ? '投票しました' : 'まだ投票していません';
-    $('reanswer').textContent = voted ? '選び直す' : '投票する';
-    if (s.open && !askPoll) showSlide(s.slide);
+    if (s.open && !askPoll) {
+      showSlide(s.slide);
+      sendPolls(s.polls);
+    }
+    renderResults(s.open && !askPoll ? (poll || latestClosed(s)) : null);
     if (poll) renderPoll(poll);
+  }
+
+  const latestClosed = (s) => (Array.isArray(s.polls) ? s.polls.find((p) => p.status === 'closed') : null);
+
+  // 集計結果は答えていない人にも見せる（2026/12/7 純平さんの決定）
+  function renderResults(p) {
+    const box = $('results');
+    box.hidden = !p;
+    if (!p) return;
+    box.dataset.status = p.status;
+    $('results-state').textContent = p.status === 'open' ? '受付中' : '締め切り';
+    $('results-total').textContent = String(Number(p.total) || 0);
+    $('results-q').textContent = p.question;
+    const counts = p.options.map((_, i) => Number(p.counts && p.counts[i]) || 0);
+    const max = Math.max(0, ...counts);
+    const sum = counts.reduce((a, c) => a + c, 0);
+    const mine = store.get(`choice:${p.id}`);
+    const mineSet = new Set(mine ? JSON.parse(mine) : []);
+    const bars = $('results-bars');
+    if (bars.dataset.key !== JSON.stringify([p.id, p.options])) {
+      bars.dataset.key = JSON.stringify([p.id, p.options]);
+      bars.replaceChildren(...p.options.map((text) => {
+        const row = document.createElement('div');
+        const label = document.createElement('div');
+        label.className = 'bar-label';
+        label.append(document.createElement('span'), document.createElement('span'));
+        label.firstChild.textContent = text;
+        const track = document.createElement('div');
+        track.className = 'bar-track';
+        const fill = document.createElement('span');
+        fill.className = 'bar-fill';
+        track.append(fill);
+        row.append(label, track);
+        return row;
+      }));
+    }
+    [...bars.children].forEach((row, i) => {
+      const [label, track] = row.children;
+      label.classList.toggle('mine', mineSet.has(i));
+      label.lastChild.textContent = `${counts[i]}（${sum ? Math.round((counts[i] / sum) * 100) : 0}%）`;
+      const fill = track.firstChild;
+      fill.style.transform = `scaleX(${max ? counts[i] / max : 0})`;
+      fill.classList.toggle('lead', max > 0 && counts[i] === max);
+    });
+    const voted = store.get(`voted:${p.id}`);
+    $('reanswer').hidden = p.status !== 'open';
+    $('reanswer').textContent = voted ? '選び直す' : '投票する';
   }
 
   function renderPoll(poll) {
@@ -292,6 +364,7 @@
       const choice = form.dataset.type === 'multi' ? picked : picked[0];
       await send({ type: 'vote', poll: form.dataset.poll, choice });
       store.set(`voted:${form.dataset.poll}`, '1');
+      store.set(`choice:${form.dataset.poll}`, JSON.stringify([].concat(choice)));
       setStatus($('vote-status'), '送りました。', 'ok');
       render(current); // 答えたらメインの画面へ
     } catch (err) {
