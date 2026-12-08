@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#FFFFFF">
 <meta name="live-stage-gas" content="https://script.google.com/macros/s/AKfycbxx00VhVaRFi0gzC1WWGhEY2bGd9a3N7NJQjOU_Q8C7oUt5ucwCPVUHx1qLWx8cmTph/exec">
 <meta name="live-stage-room" content="sample">
-<meta name="live-stage-build" content="mxdfbc63">
+<meta name="live-stage-build" content="mxem7ojr">
 <title>参加する</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -85,11 +85,14 @@
   .btn:disabled { opacity: .5; cursor: default; }
   .link { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--text-dim); font-size: 14px; text-decoration: underline; cursor: pointer; }
 
-  /* メインの画面 */
-  .slide-wrap { margin: 0 -16px; background: var(--surface); padding: 12px 16px 10px; border-bottom: 1px solid var(--line); }
+  /* メインの画面。投影中のスライドは、下の集計やコメントを読むあいだも上に残す（入力中と横向きでは残さない） */
+  #main-view { position: sticky; top: var(--top-h, 53px); z-index: 1; margin-top: -16px; }
+  body:has(textarea:focus, input:focus) #main-view { position: static; }
+  @media (orientation: landscape) and (max-height: 560px) { #main-view { position: static; } }
+  .slide-wrap { margin: 0 -16px; background: var(--surface); padding: 10px 16px 8px; border-bottom: 1px solid var(--line); box-shadow: 0 8px 14px -12px rgba(26, 48, 57, .35); }
   .slide-frame { position: relative; aspect-ratio: 16 / 9; background: var(--bg); box-shadow: 0 0 0 1px var(--line), 0 6px 18px rgba(26, 48, 57, .08); }
   .slide-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
-  .slide-meta { display: flex; gap: 10px; align-items: baseline; margin-top: 8px; font-size: 13px; color: var(--text-dim); }
+  .slide-meta { display: flex; gap: 10px; align-items: baseline; margin-top: 6px; font-size: 13px; color: var(--text-dim); }
   .slide-meta b { font-weight: 800; color: var(--navy); font-variant-numeric: tabular-nums; }
   .results-head { display: flex; align-items: center; gap: 10px; }
   .results-state { flex: none; font-size: 11px; font-weight: 800; letter-spacing: .12em; padding: 5px 8px 4px; border: 1.5px solid var(--navy); color: var(--navy); }
@@ -122,10 +125,8 @@
   .meter-btns button[data-level="hard"][aria-pressed="true"] { background: var(--navy); color: #fff; }
   .meter-btns button[data-level="easy"][aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); }
 
-  /* コメント・質問 */
-  .kinds { display: inline-flex; border: 1.5px solid var(--navy); margin-bottom: 10px; }
-  .kinds button { padding: 8px 14px; border: 0; background: var(--bg); font-size: 14px; font-weight: 800; cursor: pointer; }
-  .kinds button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+  /* コメント（質問もここに書いてもらう） */
+  textarea::placeholder { color: var(--muted); }
   textarea { width: 100%; min-height: 96px; padding: 10px 12px; border: 1.5px solid var(--line); background: var(--bg); font: inherit; resize: vertical; }
   textarea:focus { border-color: var(--navy); }
   .count { text-align: right; font-size: 12px; color: var(--muted); margin-top: 4px; }
@@ -137,12 +138,9 @@
   .feed-head span { font-size: 12px; color: var(--muted); }
   .feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .feed li { padding: 10px 12px; background: var(--surface); border-left: 3px solid var(--line); }
-  .feed li[data-kind="question"] { border-left-color: var(--yellow); }
   .feed li[data-pinned="true"] { background: var(--mint); border-left-color: var(--navy); }
   .feed li[data-answered="true"] { opacity: .65; }
   .feed-meta { display: flex; gap: 8px; align-items: center; font-size: 11px; font-weight: 700; color: var(--text-dim); }
-  .feed-kind { font-size: 10px; font-weight: 800; padding: 2px 5px; border: 1px solid var(--line); }
-  .feed li[data-kind="question"] .feed-kind { background: var(--yellow); border-color: var(--yellow); color: var(--navy); }
   .feed-flag { margin-left: auto; color: var(--navy); }
   .feed p { margin: 4px 0 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
   .feed-empty { margin: 0; color: var(--muted); font-size: 14px; }
@@ -204,12 +202,8 @@
   </section>
 
   <section class="card" id="comment-card" hidden aria-labelledby="comment-label">
-    <div class="kinds" role="group" aria-label="種類">
-      <button type="button" data-kind="comment" aria-pressed="true">コメント</button>
-      <button type="button" data-kind="question" aria-pressed="false">質問</button>
-    </div>
-    <label class="name-label" id="comment-label" for="comment-text">コメントを送る（300字まで）</label>
-    <textarea id="comment-text" maxlength="300" enterkeyhint="send"></textarea>
+    <label class="name-label" id="comment-label" for="comment-text">コメントを送る（質問もどうぞ）</label>
+    <textarea id="comment-text" maxlength="300" enterkeyhint="send" placeholder="感想や、登壇者に聞きたいことを書いてください"></textarea>
     <div class="count"><span id="comment-count">0</span> / 300</div>
     <button class="btn" type="button" id="comment-send">送る</button>
     <p class="status" id="comment-status" role="status"></p>
@@ -297,6 +291,13 @@
   REASONS.meter_off = 'いまは受け付けていません。';
   REASONS.bad_text = '本文を入れてください。';
 
+  // 上に残すスライドは、見出しの帯のすぐ下に付ける
+  const topBar = document.querySelector('.top');
+  const setTopHeight = () => document.documentElement.style.setProperty('--top-h', `${topBar.offsetHeight}px`);
+  setTopHeight();
+  if (window.ResizeObserver) new ResizeObserver(setTopHeight).observe(topBar);
+  else window.addEventListener('resize', setTopHeight);
+
   // ---- スライド（公開したデッキを iframe で開き、公開状態の番号に合わせる） ----
   const deck = $('deck');
   let deckReady = false;
@@ -334,11 +335,11 @@
   let current = { open: false };
   let skipped = '';
   let shownPoll = '';
+  let view = 'waiting';
   const openPoll = (s) => (s.open && Array.isArray(s.polls) ? s.polls.find((p) => p.status === 'open') : null);
 
   // ---- みんなのコメント（スクリーンと同じもの） ----
   let feedKey = '';
-  const KIND_LABEL = { question: '質問', comment: 'コメント' };
   function renderFeed(feed) {
     const items = feed && Array.isArray(feed.items) ? feed.items : [];
     const key = JSON.stringify(items);
@@ -347,17 +348,13 @@
     $('feed-empty').hidden = items.length > 0;
     $('feed').replaceChildren(...items.map((x) => {
       const li = document.createElement('li');
-      li.dataset.kind = x.kind;
       li.dataset.pinned = String(Boolean(x.pinned));
       li.dataset.answered = String(Boolean(x.answered));
       const meta = document.createElement('div');
       meta.className = 'feed-meta';
-      const kind = document.createElement('span');
-      kind.className = 'feed-kind';
-      kind.textContent = KIND_LABEL[x.kind] || 'コメント';
       const name = document.createElement('span');
       name.textContent = x.name || '名前なし';
-      meta.append(kind, name);
+      meta.append(name);
       if (x.pinned || x.answered) {
         const flag = document.createElement('span');
         flag.className = 'feed-flag';
@@ -404,13 +401,7 @@
   }));
   renderMeterButtons();
 
-  // ---- コメント・質問 ----
-  let kind = 'comment';
-  document.querySelectorAll('.kinds button').forEach((b) => b.addEventListener('click', () => {
-    kind = b.dataset.kind;
-    document.querySelectorAll('.kinds button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    $('comment-label').textContent = kind === 'question' ? '質問を送る（300字まで）' : 'コメントを送る（300字まで）';
-  }));
+  // ---- コメント（質問もここに書いてもらう。種類は分けない） ----
   $('comment-text').addEventListener('input', () => { $('comment-count').textContent = String([...$('comment-text').value].length); });
   let cooldown = null;
   $('comment-send').addEventListener('click', async () => {
@@ -420,10 +411,10 @@
     setStatus($('comment-status'), '送っています…');
     try {
       const slide = current.slide && Number.isInteger(current.slide.index) ? current.slide.index : undefined;
-      await send({ type: 'comment', text, name: store.get('name') || '', kind, ...(slide !== undefined ? { slide } : {}) });
+      await send({ type: 'comment', text, name: store.get('name') || '', ...(slide !== undefined ? { slide } : {}) });
       $('comment-text').value = '';
       $('comment-count').textContent = '0';
-      setStatus($('comment-status'), kind === 'question' ? '質問を送りました。' : '送りました。スクリーンに出ます。', 'ok');
+      setStatus($('comment-status'), '送りました。スクリーンに出ます。', 'ok');
       // 同じ人は10秒に1件まで（GAS の決まり）。そのあいだはボタンを止めておく
       let left = 10;
       clearInterval(cooldown);
@@ -453,16 +444,21 @@
     const poll = openPoll(s);
     const voted = poll && store.get(`voted:${poll.id}`);
     const askPoll = poll && !voted && skipped !== poll.id;
+    const main = s.open && !askPoll;
     $('waiting').hidden = Boolean(s.open);
     $('poll-view').hidden = !askPoll;
-    $('main-view').hidden = !s.open || askPoll;
-    if (s.open && !askPoll) {
+    $('main-view').hidden = !main;
+    // 投票の画面のあいだもデッキを読んで合わせておき、答えた直後からスライドが出るようにする
+    if (s.open) {
       showSlide(s.slide);
       sendPolls(s.polls);
     }
-    renderResults(s.open && !askPoll ? (poll || latestClosed(s)) : null);
+    // 投票の画面に入るとき・投票の画面から移ったときは、いちばん上から見せる（答えたあとは投影中のスライド→集計の順）
+    const next = main ? 'main' : askPoll ? 'poll' : 'waiting';
+    if (next !== view && (next === 'poll' || view === 'poll')) window.scrollTo(0, 0);
+    view = next;
+    renderResults(main ? (poll || latestClosed(s)) : null);
     if (poll) renderPoll(poll);
-    const main = s.open && !askPoll;
     $('meter-card').hidden = !(main && s.meter);
     $('comment-card').hidden = !(main && s.comments);
     $('comment-closed').hidden = !(main && !s.comments);
